@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Barcode,
   Edit3,
+  FileSpreadsheet,
   Plus,
   Search,
   Trash2,
@@ -14,6 +15,7 @@ import {
   formatCurrency,
   getLowStockItems,
 } from '../utils/posLogic';
+import { downloadInventoryExcelCsv } from '../utils/googleSheets';
 import { BarcodeSvg } from './BarcodeSvg';
 import { ProductImage } from './ProductImage';
 import { ItemFormModal } from './ItemFormModal';
@@ -174,16 +176,28 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </button>
         </div>
 
-        {isAdmin && (
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setIsAddOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-sm font-semibold whitespace-nowrap shrink-0"
+            onClick={() => downloadInventoryExcelCsv(inventory, isAdmin)}
+            className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-lg border border-[#EAE4DC] bg-[#FAF8F5] hover:bg-[#F3EFE9] text-[#1C1917] text-xs font-semibold whitespace-nowrap"
+            title="Download full inventory formatted for Microsoft Excel (.csv)"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add New Item</span>
+            <FileSpreadsheet className="w-4 h-4 text-[#16A34A]" />
+            <span>Export to Excel</span>
           </button>
-        )}
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsAddOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-sm font-semibold whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Item</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Inventory Table */}

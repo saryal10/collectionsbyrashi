@@ -8,6 +8,7 @@ import {
   SaleRecord,
   SalesPeriod,
   ShippingMode,
+  StaffMember,
   UserSession,
 } from '../types';
 
@@ -15,16 +16,42 @@ export const ADMIN_PIN = '1234';
 export const EMPLOYEE_PIN = '0000';
 export const DEFAULT_TAX_RATE = 0.0825;
 
-export function verifyRolePin(role: Role, pin: string): boolean {
+export function verifyRolePin(role: Role, pin: string, staffList?: StaffMember[]): boolean {
   const clean = pin.trim();
+  if (staffList && staffList.length > 0) {
+    const match = staffList.find((m) => m.active && m.role === role && m.pin === clean);
+    if (match) return true;
+  }
   if (role === 'admin') {
     return clean === ADMIN_PIN;
   }
-  return clean === EMPLOYEE_PIN;
+  if (role === 'manager') {
+    return clean === '5678';
+  }
+  return clean === EMPLOYEE_PIN || clean === '2026';
 }
 
-export function verifyAdminOverridePin(pin: string): boolean {
-  return pin.trim() === ADMIN_PIN;
+export function verifyAdminOverridePin(pin: string, staffList?: StaffMember[]): boolean {
+  const clean = pin.trim();
+  if (staffList && staffList.length > 0) {
+    const match = staffList.find((m) => m.active && m.role === 'admin' && m.pin === clean);
+    if (match) return true;
+  }
+  return clean === ADMIN_PIN;
+}
+
+export function verifyAdminOrManagerOverridePin(
+  pin: string,
+  staffList?: StaffMember[]
+): boolean {
+  const clean = pin.trim();
+  if (staffList && staffList.length > 0) {
+    const match = staffList.find(
+      (m) => m.active && (m.role === 'admin' || m.role === 'manager') && m.pin === clean
+    );
+    if (match) return true;
+  }
+  return clean === ADMIN_PIN || clean === '5678';
 }
 
 export function canViewCostAndProfit(role: Role): boolean {
@@ -32,7 +59,7 @@ export function canViewCostAndProfit(role: Role): boolean {
 }
 
 export function canModifyInventory(role: Role): boolean {
-  return role === 'admin';
+  return role === 'admin' || role === 'manager';
 }
 
 export function getLowStockItems(inventory: InventoryItem[]): InventoryItem[] {
@@ -113,14 +140,30 @@ export function applyPriceOverride(
   itemId: string,
   newPrice: number,
   role: Role,
-  adminPin?: string
+  overridePin?: string,
+  staffList?: StaffMember[]
 ): { cart: CartItem[]; error?: string } {
   if (!Number.isFinite(newPrice) || newPrice < 0) {
     return { cart, error: 'Please enter a valid non-negative price.' };
   }
 
-  if (role !== 'admin' && !verifyAdminOverridePin(adminPin ?? '')) {
-    return { cart, error: 'Invalid Admin PIN. Price override requires Admin authorization.' };
+  if (role === 'admin' || role === 'manager') {
+    const rounded = Math.round(newPrice * 100) / 100;
+    const updated = cart.map((c) =>
+      c.itemId === itemId
+        ? {
+            ...c,
+            unitPrice: rounded,
+            priceOverridden: rounded !== c.originalPrice,
+            overrideAuthorizedBy: role,
+          }
+        : c
+    );
+    return { cart: updated };
+  }
+
+  if (!verifyAdminOrManagerOverridePin(overridePin ?? '', staffList)) {
+    return { cart, error: 'Invalid PIN. Price override requires Admin or Manager authorization.' };
   }
 
   const rounded = Math.round(newPrice * 100) / 100;
@@ -452,7 +495,8 @@ export function generateSalesCsv(sales: SaleRecord[]): string {
       .join(',');
   });
 
-  return [headers.map(escapeCell).join(','), ...rows].join('\n');
+  // Prepend UTF-8 BOM (\uFEFF) so Microsoft Excel opens it directly without character encoding artifacts
+  return '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
 }
 
 export function formatCurrency(amount: number): string {

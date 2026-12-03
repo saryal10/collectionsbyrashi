@@ -1,4 +1,14 @@
-export type Role = 'admin' | 'employee';
+export type Role = 'admin' | 'manager' | 'employee';
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: Role;
+  pin: string; // 4 to 6 digit numeric PIN
+  active: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+}
 
 export type Category = string;
 

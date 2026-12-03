@@ -8,6 +8,7 @@ import {
 } from './thermalPrinter';
 import {
   categoriesToSheetRows,
+  generateInventoryExcelCsv,
   inventoryToSheetRows,
   parseSpreadsheetId,
   salesToSheetRows,
@@ -15,6 +16,7 @@ import {
   sheetRowsToInventory,
   sheetRowsToSales,
 } from './googleSheets';
+import { generateSalesCsv } from './posLogic';
 import { SEED_INVENTORY, createInitialSeedSales } from '../data/seedData';
 
 test('buildEscPosReceipt encodes ESC/POS init, items, totals, and cut sequence', () => {
@@ -82,4 +84,21 @@ test('Google Sheets serialization round-trips inventory, categories, and sales',
   assert.equal(parsedSales.length, sales.length);
   assert.equal(parsedSales[0].receiptNumber, sales[0].receiptNumber);
   assert.equal(parsedSales[0].items.length, sales[0].items.length);
+});
+
+test('generateInventoryExcelCsv and generateSalesCsv include Excel UTF-8 BOM and correct columns', () => {
+  const invCsv = generateInventoryExcelCsv(SEED_INVENTORY, true);
+  assert.ok(invCsv.startsWith('\uFEFF'), 'Inventory CSV must start with UTF-8 BOM for Excel');
+  assert.ok(invCsv.includes('Handwoven Dhaka Kurta'));
+  assert.ok(invCsv.includes('Owner Cost Price'));
+  assert.ok(invCsv.includes('CBR-NCL-101'));
+
+  const employeeInvCsv = generateInventoryExcelCsv(SEED_INVENTORY, false);
+  assert.ok(!employeeInvCsv.includes('Owner Cost Price'), 'Employee inventory CSV must not include owner cost price');
+
+  const sales = createInitialSeedSales();
+  const salesCsv = generateSalesCsv(sales);
+  assert.ok(salesCsv.startsWith('\uFEFF'), 'Sales CSV must start with UTF-8 BOM for Excel');
+  assert.ok(salesCsv.includes('Receipt Number'));
+  assert.ok(salesCsv.includes(sales[0].receiptNumber));
 });

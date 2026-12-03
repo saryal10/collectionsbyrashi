@@ -381,6 +381,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </div>
           </div>
 
+          <div className="pt-3 pb-2 border-t border-dashed border-[#D6CFC5] flex items-center justify-between text-xs font-semibold text-[#1C1917]">
+            <span>Served &amp; Signed By:</span>
+            <span className="font-mono text-[#991B1B]">{sale.cashierName}</span>
+          </div>
+
           <p className="text-center text-xs text-[#57534E] pt-2 font-medium">
             {BOUTIQUE_THANK_YOU_MESSAGE}
           </p>

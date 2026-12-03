@@ -7,6 +7,7 @@ import {
   LogOut,
   ShieldCheck,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -19,6 +20,7 @@ import {
   ReceiptPaperWidth,
   SaleRecord,
   ShippingMode,
+  StaffMember,
   UserSession,
 } from './types';
 import { SEED_INVENTORY, createInitialSeedSales } from './data/seedData';
@@ -31,6 +33,11 @@ import {
 } from './utils/posLogic';
 import { getAccessToken, initGoogleAuth } from './utils/googleAuth';
 import { syncAllToGoogleSheets } from './utils/googleSheets';
+import {
+  getRoleDisplayName,
+  loadStaffMembers,
+  saveStaffMembers,
+} from './utils/staffCredentials';
 import { BrandWordmark } from './components/BrandWordmark';
 import { LoginScreen } from './components/LoginScreen';
 import { PosTerminal } from './components/PosTerminal';
@@ -39,12 +46,14 @@ import { AnalyticsView } from './components/AnalyticsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { RoleSwitcherModal } from './components/RoleSwitcherModal';
 import { CloudAndPrintersModal } from './components/CloudAndPrintersModal';
+import { StaffManagementModal } from './components/StaffManagementModal';
 
 const STORAGE_KEYS = {
   inventory: 'cbr_inventory_v1',
   categories: 'cbr_categories_v1',
   sales: 'cbr_sales_v1',
   session: 'cbr_session_v1',
+  staff: 'cbr_staff_credentials_v2',
   spreadsheetId: 'cbr_sheet_id_v1',
   autoSyncSheets: 'cbr_sheet_autosync_v1',
   paperWidth: 'cbr_paper_width_v1',
@@ -63,14 +72,15 @@ function loadFromStorage<T>(key: string, fallback: () => T): T {
 
 export default function App() {
   const [session, setSession] = useState<UserSession | null>(() => {
-    // Support ?autostart=1 for automated quick-entry testing
+    // Optional automated testing hook
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1') {
         return { role: 'admin', displayName: 'Rashi (Admin)', userId: 'admin_rashi' };
       }
     }
-    return loadFromStorage<UserSession | null>(STORAGE_KEYS.session, () => null);
+    // Production requirement: Every time the application link is opened, require PIN login
+    return null;
   });
 
   const [inventory, setInventory] = useState<InventoryItem[]>(() =>
@@ -101,11 +111,13 @@ export default function App() {
     loadFromStorage<LabelPrinterLanguage>(STORAGE_KEYS.labelLang, () => 'TSPL')
   );
   const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>(() => loadStaffMembers());
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('pos');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [receiptSale, setReceiptSale] = useState<SaleRecord | null>(null);
   const [isSwitcherOpen, setIsSwitcherOpen] = useState(false);
+  const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [isBellOpen, setIsBellOpen] = useState(false);
   const [isSetupOpen, setIsSetupOpen] = useState(false);
   const [setupInitialSection, setSetupInitialSection] = useState<'printers' | 'sheets'>('printers');
@@ -154,18 +166,6 @@ export default function App() {
     }
   }, [spreadsheetId, autoSyncSheets, paperWidth, labelLang]);
 
-  useEffect(() => {
-    try {
-      if (session) {
-        localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(session));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.session);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [session]);
-
   const lowStockItems = useMemo(() => getLowStockItems(inventory), [inventory]);
 
   const triggerAutoSync = (
@@ -212,7 +212,14 @@ export default function App() {
     adminPin?: string
   ): string | undefined => {
     if (!session) return 'No active session.';
-    const res = applyPriceOverride(cart, itemId, newPrice, session.role, adminPin);
+    const res = applyPriceOverride(
+      cart,
+      itemId,
+      newPrice,
+      session.role,
+      adminPin,
+      staffMembers
+    );
     setCart(res.cart);
     return res.error;
   };
@@ -289,12 +296,26 @@ export default function App() {
 
   if (!session) {
     return (
-      <LoginScreen
-        onLogin={(nextSession) => {
-          setSession(nextSession);
-          setActiveTab('pos');
-        }}
-      />
+      <>
+        <LoginScreen
+          onLogin={(nextSession) => {
+            setSession(nextSession);
+            setActiveTab('pos');
+          }}
+          staffMembers={staffMembers}
+          onOpenStaffManagement={() => setIsStaffModalOpen(true)}
+        />
+        {isStaffModalOpen && (
+          <StaffManagementModal
+            staffMembers={staffMembers}
+            onUpdateStaffList={(updated) => {
+              setStaffMembers(updated);
+              saveStaffMembers(updated);
+            }}
+            onClose={() => setIsStaffModalOpen(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -346,7 +367,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => openSetupModal('printers')}
-                aria-label="Google Sheets and USB Printer Setup"
+                aria-label="Hardware Printers and Cloud Sync Setup"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   googleEmail && spreadsheetId
                     ? 'border-[#16A34A]/40 bg-[#16A34A]/10 text-[#15803D]'
@@ -354,7 +375,10 @@ export default function App() {
                 }`}
               >
                 <Cloud className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Sheets &amp; USB</span>
+                <span className="hidden sm:inline">Hardware &amp; Cloud</span>
+                {googleEmail && spreadsheetId && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                )}
               </button>
 
               <button
@@ -377,6 +401,16 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setIsStaffModalOpen(true)}
+                aria-label="Staff and PIN Credentials Setup"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#EAE4DC] bg-[#FAF8F5] hover:bg-[#F3EFE9] text-xs font-medium text-[#57534E] hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0 text-[#78716C]" />
+                <span className="hidden sm:inline">Staff &amp; PINs</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsSwitcherOpen(true)}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#EAE4DC] bg-[#FAF8F5] hover:bg-[#F3EFE9] text-xs font-medium text-[#1C1917] whitespace-nowrap shrink-0"
               >
@@ -386,7 +420,7 @@ export default function App() {
                   <UserCheck className="w-3.5 h-3.5 text-[#57534E]" />
                 )}
                 <span className="hidden sm:inline">
-                  {session.role === 'admin' ? 'Admin (Rashi)' : 'Employee'}
+                  {session.displayName} ({getRoleDisplayName(session.role)})
                 </span>
                 <span className="sm:hidden">
                   {session.role === 'admin' ? 'Admin' : 'Staff'}
@@ -555,12 +589,24 @@ export default function App() {
 
       {isSwitcherOpen && (
         <RoleSwitcherModal
-          currentRole={session.role}
+          currentUserId={session.userId}
+          staffMembers={staffMembers}
           onSwitch={(nextSession) => {
             setSession(nextSession);
             setIsSwitcherOpen(false);
           }}
           onClose={() => setIsSwitcherOpen(false)}
+        />
+      )}
+
+      {isStaffModalOpen && (
+        <StaffManagementModal
+          staffMembers={staffMembers}
+          onUpdateStaffList={(updated) => {
+            setStaffMembers(updated);
+            saveStaffMembers(updated);
+          }}
+          onClose={() => setIsStaffModalOpen(false)}
         />
       )}
 

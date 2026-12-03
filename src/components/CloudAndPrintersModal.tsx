@@ -25,7 +25,7 @@ import {
   sendBytesToConnectedPrinter,
 } from '../utils/thermalPrinter';
 import {
-  createBoutiqueSpreadsheet,
+  getOrCreateBoutiqueSpreadsheet,
   parseSpreadsheetId,
   pullAllFromGoogleSheets,
   syncAllToGoogleSheets,
@@ -146,9 +146,19 @@ export const CloudAndPrintersModal: React.FC<CloudAndPrintersModalProps> = ({
     try {
       const res = await googleSignIn();
       onGoogleAuthChanged(res.user.email ?? 'Google Account');
+      const token = res.accessToken;
+      const sheet = await getOrCreateBoutiqueSpreadsheet(
+        token,
+        spreadsheetId,
+        inventory,
+        categories,
+        sales
+      );
+      setSheetInput(sheet.spreadsheetId);
+      onSpreadsheetIdChange(sheet.spreadsheetId);
       setStatusMessage({
         type: 'success',
-        text: `Signed in as ${res.user.email ?? 'Google Account'}.`,
+        text: `Connected to dedicated boutique spreadsheet: "${sheet.title}".`,
       });
     } catch (err) {
       setStatusMessage({
@@ -166,50 +176,23 @@ export const CloudAndPrintersModal: React.FC<CloudAndPrintersModalProps> = ({
     setStatusMessage({ type: 'success', text: 'Signed out of Google Sheets.' });
   };
 
-  const handleCreateSpreadsheet = async () => {
-    const token = getAccessToken();
-    if (!token) {
-      setStatusMessage({ type: 'error', text: 'Please sign in with Google first.' });
-      return;
-    }
-    setBusy(true);
-    setStatusMessage(null);
-    try {
-      const created = await createBoutiqueSpreadsheet(token, inventory, categories, sales);
-      setSheetInput(created.spreadsheetId);
-      onSpreadsheetIdChange(created.spreadsheetId);
-      setStatusMessage({
-        type: 'success',
-        text: 'Created "Collections By Rashi | Lakeville, MN — POS & Inventory" spreadsheet and synced data.',
-      });
-    } catch (err) {
-      setStatusMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to create Google Sheet.',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handlePullFromSheets = async () => {
     const token = getAccessToken();
-    const cleanId = parseSpreadsheetId(sheetInput);
+    const cleanId = parseSpreadsheetId(sheetInput || spreadsheetId);
     if (!token) {
-      setStatusMessage({ type: 'error', text: 'Please sign in with Google first.' });
+      setStatusMessage({ type: 'error', text: 'Please connect Google account first.' });
       return;
     }
     if (!cleanId) {
       setStatusMessage({
         type: 'error',
-        text: 'Paste a Google Spreadsheet ID or URL, or create a new spreadsheet.',
+        text: 'No boutique spreadsheet connected yet. Click Sync Local Data below to link it.',
       });
       return;
     }
     setBusy(true);
     setStatusMessage(null);
     try {
-      onSpreadsheetIdChange(cleanId);
       const pulled = await pullAllFromGoogleSheets(token, cleanId);
       onApplyPulledData({
         inventory: pulled.inventory.length > 0 ? pulled.inventory : inventory,
@@ -232,11 +215,10 @@ export const CloudAndPrintersModal: React.FC<CloudAndPrintersModalProps> = ({
 
   const handlePushToSheets = async () => {
     const token = getAccessToken();
-    const cleanId = parseSpreadsheetId(sheetInput);
-    if (!token || !cleanId) {
+    if (!token) {
       setStatusMessage({
         type: 'error',
-        text: 'Sign in with Google and enter a Spreadsheet ID first.',
+        text: 'Please connect Google account first.',
       });
       return;
     }
@@ -244,11 +226,18 @@ export const CloudAndPrintersModal: React.FC<CloudAndPrintersModalProps> = ({
     setConfirmOverwrite(false);
     setStatusMessage(null);
     try {
-      onSpreadsheetIdChange(cleanId);
-      await syncAllToGoogleSheets(token, cleanId, inventory, categories, sales);
+      const sheet = await getOrCreateBoutiqueSpreadsheet(
+        token,
+        spreadsheetId || sheetInput,
+        inventory,
+        categories,
+        sales
+      );
+      setSheetInput(sheet.spreadsheetId);
+      onSpreadsheetIdChange(sheet.spreadsheetId);
       setStatusMessage({
         type: 'success',
-        text: `Synced ${inventory.length} items, ${categories.length} categories, and ${sales.length} sales to Google Sheets.`,
+        text: `Synced ${inventory.length} items, ${categories.length} categories, and ${sales.length} sales to "${sheet.title}".`,
       });
     } catch (err) {
       setStatusMessage({
@@ -466,72 +455,137 @@ export const CloudAndPrintersModal: React.FC<CloudAndPrintersModalProps> = ({
                 )}
               </div>
 
-              {/* Spreadsheet ID / Create */}
-              <div className="space-y-2.5">
-                <label
-                  htmlFor="google-sheet-id-input"
-                  className="block text-xs font-medium text-[#57534E]"
-                >
-                  Google Spreadsheet URL or ID
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="google-sheet-id-input"
-                    type="text"
-                    value={sheetInput}
-                    onChange={(e) => setSheetInput(e.target.value)}
-                    placeholder="Paste https://docs.google.com/spreadsheets/d/... or ID"
-                    className="flex-1 px-3 py-2 rounded-lg border border-[#EAE4DC] bg-[#FAF8F5] font-mono text-xs focus:outline-none focus:border-[#991B1B] focus:bg-white"
+              {/* Dedicated Boutique Cloud Backend Card */}
+              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-[#1C1917]">Dedicated Boutique Cloud Backend</p>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          googleEmail && (spreadsheetId || sheetInput)
+                            ? 'bg-[#16A34A]/10 text-[#15803D]'
+                            : 'bg-[#B45309]/10 text-[#B45309]'
+                        }`}
+                      >
+                        {googleEmail && (spreadsheetId || sheetInput)
+                          ? 'Connected & Synced'
+                          : 'Store Account Ready'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#57534E] mt-0.5">
+                      File Name:{' '}
+                      <strong className="text-[#1C1917]">
+                        Collections By Rashi | Lakeville, MN — POS &amp; Inventory
+                      </strong>
+                    </p>
+                    <p className="text-[11px] text-[#78716C] mt-0.5">
+                      Location:{' '}
+                      <span className="font-medium text-[#57534E]">
+                        Google Drive (drive.google.com) under {googleEmail ?? 'your Google Account'}
+                      </span>
+                    </p>
+                  </div>
+                  <Cloud
+                    className={`w-6 h-6 shrink-0 ${
+                      googleEmail && (spreadsheetId || sheetInput)
+                        ? 'text-[#16A34A]'
+                        : 'text-[#78716C]'
+                    }`}
                   />
-                  <button
-                    type="button"
-                    disabled={busy || !googleEmail}
-                    onClick={handleCreateSpreadsheet}
-                    className="py-2 px-3.5 rounded-lg border border-[#EAE4DC] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#1C1917] disabled:opacity-50 whitespace-nowrap"
-                  >
-                    Create New Sheet
-                  </button>
                 </div>
 
-                {parseSpreadsheetId(sheetInput) && (
-                  <a
-                    href={`https://docs.google.com/spreadsheets/d/${parseSpreadsheetId(sheetInput)}/edit`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#991B1B] hover:underline"
-                  >
-                    <span>Open Spreadsheet in Google Sheets</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                {googleEmail && (spreadsheetId || sheetInput) ? (
+                  <div className="pt-2 border-t border-[#EAE4DC]/80 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono text-[#78716C] text-[11px] break-all">
+                        Spreadsheet ID: {parseSpreadsheetId(sheetInput || spreadsheetId)}
+                      </span>
+                      <a
+                        href={`https://docs.google.com/spreadsheets/d/${parseSpreadsheetId(
+                          sheetInput || spreadsheetId
+                        )}/edit`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#991B1B] text-white font-semibold text-xs hover:bg-[#7F1D1D] transition-colors"
+                      >
+                        <span>Open Live Spreadsheet in Google Sheets</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-200/60 text-xs text-amber-900">
+                    Signing in with your Google account will automatically connect or create this
+                    dedicated spreadsheet in your Google Drive with 3 live tabs:{' '}
+                    <strong>Inventory</strong>, <strong>Categories</strong>, and{' '}
+                    <strong>Sales</strong>.
+                  </div>
+                )}
+
+                {/* Optional Custom Sheet ID/URL Input for Admin */}
+                {role === 'admin' && (
+                  <div className="pt-2 border-t border-[#EAE4DC]/80">
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-medium text-[#78716C] hover:text-[#1C1917]">
+                        Link an existing Google Sheet or customize Sheet ID
+                      </summary>
+                      <div className="mt-2 flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={sheetInput}
+                          onChange={(e) => setSheetInput(e.target.value)}
+                          placeholder="Paste Google Sheet URL or ID..."
+                          className="flex-1 px-3 py-1.5 rounded-lg border border-[#EAE4DC] bg-white text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const clean = parseSpreadsheetId(sheetInput);
+                            if (clean) {
+                              onSpreadsheetIdChange(clean);
+                              setStatusMessage({
+                                type: 'success',
+                                text: `Linked spreadsheet ID: ${clean}`,
+                              });
+                            }
+                          }}
+                          className="py-1.5 px-3 rounded-lg border border-[#EAE4DC] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#1C1917]"
+                        >
+                          Link Sheet
+                        </button>
+                      </div>
+                    </details>
+                  </div>
                 )}
               </div>
 
-              {/* Pull & Push Controls with explicit confirmation for overwrite */}
+              {/* Sync Controls */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
-                  disabled={busy || !googleEmail || !sheetInput.trim()}
+                  disabled={busy || !googleEmail}
                   onClick={handlePullFromSheets}
                   className="inline-flex items-center gap-1.5 py-2 px-3.5 rounded-lg border border-[#EAE4DC] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#1C1917] disabled:opacity-50"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Pull from Sheet</span>
+                  <span>Refresh from Cloud</span>
                 </button>
 
                 {!confirmOverwrite ? (
                   <button
                     type="button"
-                    disabled={busy || !googleEmail || !sheetInput.trim()}
+                    disabled={busy || !googleEmail}
                     onClick={() => setConfirmOverwrite(true)}
                     className="py-2 px-3.5 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-xs font-semibold disabled:opacity-50"
                   >
-                    Sync Local Data to Sheet
+                    Sync Now to Cloud
                   </button>
                 ) : (
                   <div className="w-full p-3 rounded-lg bg-[#B45309]/10 border border-[#B45309]/30 space-y-2">
                     <p className="text-xs font-medium text-[#1C1917]">
-                      Overwrite Inventory ({inventory.length}), Categories ({categories.length}),
-                      and Sales ({sales.length}) tabs in Google Sheets with your current POS data?
+                      Sync current boutique inventory ({inventory.length}), categories ({categories.length}),
+                      and sales ({sales.length}) to the store&apos;s cloud spreadsheet?
                     </p>
                     <div className="flex items-center gap-2">
                       <button

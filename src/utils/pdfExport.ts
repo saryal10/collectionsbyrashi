@@ -115,6 +115,11 @@ export function buildReceiptPdfBlob(
   y += 7;
 
   doc.setLineDashPattern([], 0);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text(`Served & Signed By: ${sale.cashierName}`, margin, y);
+  y += 5;
+
   const footerLines = doc.splitTextToSize(
     BOUTIQUE_THANK_YOU_MESSAGE,
     paperWidthMm - margin * 2

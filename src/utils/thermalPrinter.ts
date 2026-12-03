@@ -98,6 +98,9 @@ export function buildEscPosReceipt(
     )
   );
   chunks.push(encoder.encode(`${divider}\n`));
+  chunks.push(BOLD_ON);
+  chunks.push(encoder.encode(`Served & Signed: ${sale.cashierName}\n`));
+  chunks.push(BOLD_OFF);
   chunks.push(ALIGN_CENTER);
   chunks.push(
     encoder.encode(

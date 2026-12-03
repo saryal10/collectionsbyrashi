@@ -350,3 +350,112 @@ export async function pullAllFromGoogleSheets(
     sales: sheetRowsToSales(byTab.get('Sales') ?? []),
   };
 }
+
+export const DEDICATED_BOUTIQUE_SPREADSHEET_TITLE =
+  'Collections By Rashi | Lakeville, MN — POS & Inventory';
+
+export async function getOrCreateBoutiqueSpreadsheet(
+  accessToken: string,
+  existingSpreadsheetId: string | undefined,
+  inventory: InventoryItem[],
+  categories: Category[],
+  sales: SaleRecord[]
+): Promise<{ spreadsheetId: string; spreadsheetUrl: string; title: string }> {
+  const preferredId =
+    existingSpreadsheetId?.trim() ||
+    (typeof import.meta !== 'undefined' &&
+      (import.meta as unknown as { env?: { VITE_GOOGLE_SPREADSHEET_ID?: string } }).env
+        ?.VITE_GOOGLE_SPREADSHEET_ID?.trim()) ||
+    '';
+
+  if (preferredId) {
+    try {
+      const meta = await inspectSpreadsheet(accessToken, preferredId);
+      await syncAllToGoogleSheets(accessToken, preferredId, inventory, categories, sales);
+      return {
+        spreadsheetId: preferredId,
+        spreadsheetUrl: meta.url,
+        title: meta.title,
+      };
+    } catch {
+      // If preferred spreadsheet is invalid or inaccessible, fall through to auto-create
+    }
+  }
+
+  // Create dedicated boutique spreadsheet automatically with zero user prompt
+  const created = await createBoutiqueSpreadsheet(accessToken, inventory, categories, sales);
+  return {
+    spreadsheetId: created.spreadsheetId,
+    spreadsheetUrl: created.spreadsheetUrl,
+    title: DEDICATED_BOUTIQUE_SPREADSHEET_TITLE,
+  };
+}
+
+export function generateInventoryExcelCsv(inventory: InventoryItem[], isAdmin = true): string {
+  const headers = [
+    'SKU',
+    'Barcode',
+    'Item Name',
+    'Category',
+    'Customer Retail Price ($)',
+    ...(isAdmin ? ['Owner Cost Price ($)', 'Unit Margin ($)', 'Markup (%)'] : []),
+    'Quantity in Stock',
+    'Low Stock Alert Threshold',
+    'Stock Status',
+    'Image URL',
+    'Last Updated',
+  ];
+
+  const escapeCell = (val: string | number) => {
+    const str = String(val ?? '');
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const rows = inventory.map((item) => {
+    const margin = item.retailPrice - item.costPrice;
+    const markupPct =
+      item.costPrice > 0 ? ((margin / item.costPrice) * 100).toFixed(1) + '%' : 'N/A';
+    const status =
+      item.quantity === 0
+        ? 'OUT OF STOCK'
+        : item.quantity <= item.lowStockThreshold
+        ? 'LOW STOCK'
+        : 'IN STOCK';
+
+    return [
+      item.sku,
+      item.barcode,
+      item.name,
+      item.category,
+      item.retailPrice.toFixed(2),
+      ...(isAdmin ? [item.costPrice.toFixed(2), margin.toFixed(2), markupPct] : []),
+      item.quantity,
+      item.lowStockThreshold,
+      status,
+      item.imageUrl ?? '',
+      new Date(item.updatedAt).toLocaleString(),
+    ]
+      .map(escapeCell)
+      .join(',');
+  });
+
+  // Prepend UTF-8 BOM (\uFEFF) so Microsoft Excel opens it directly without character encoding artifacts
+  return '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+}
+
+export function downloadInventoryExcelCsv(inventory: InventoryItem[], isAdmin = true): void {
+  const csv = generateInventoryExcelCsv(inventory, isAdmin);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  link.download = `Collections-By-Rashi-Inventory-${dateStr}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
