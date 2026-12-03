@@ -1,0 +1,6 @@
+{
+  "name": "Collections By Rashi",
+  "description": "Inventory management and point-of-sale terminal for Nepali clothing and handmade handicrafts.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
