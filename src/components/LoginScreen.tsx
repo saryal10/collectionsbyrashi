@@ -41,13 +41,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const selectedMember = activeStaff.find((m) => m.id === selectedMemberId);
 
   const handleDigit = (digit: string) => {
-    if (pin.length >= 6) return;
+    if (pin.length >= 9) return;
     setError('');
     const next = pin + digit;
     setPin(next);
 
-    // Auto-check when reaching 4-6 digits if it's a match
-    if (next.length >= 4) {
+    // Auto-check when reaching 9 digits if it's a match
+    if (next.length === 9) {
       if (selectedMemberId === 'any') {
         const auth = authenticateByPin(next, activeStaff);
         if (auth.success && auth.member) {
@@ -85,7 +85,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pin.trim()) {
-      setError('Please enter your 4-6 digit numeric PIN.');
+      setError('Please enter your 9-digit numeric PIN.');
       return;
     }
 
@@ -272,7 +272,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   ? `Enter PIN for ${selectedMember.name} (${getRoleDisplayName(
                       selectedMember.role
                     )})`
-                  : 'Enter 4-6 Digit Staff PIN'}
+                  : 'Enter 9-Digit Staff PIN'}
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -280,13 +280,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   id="login-pin-input"
                   type="password"
                   inputMode="numeric"
-                  maxLength={6}
+                  maxLength={9}
                   value={pin}
                   onChange={(e) => {
                     setError('');
                     setPin(e.target.value.replace(/\D/g, ''));
                   }}
-                  placeholder="••••"
+                  placeholder="•••••••••"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#EAE4DC] bg-[#FAF8F5] font-mono text-base tracking-[0.3em] text-[#1C1917] focus:outline-none focus:border-[#991B1B] focus:bg-white transition-colors"
                   autoFocus
                 />
@@ -381,7 +381,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <input
                   type="password"
                   inputMode="numeric"
-                  maxLength={6}
+                  maxLength={9}
                   value={adminPinInput}
                   onChange={(e) => {
                     setAdminPromptError('');

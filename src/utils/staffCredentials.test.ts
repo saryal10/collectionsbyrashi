@@ -50,12 +50,12 @@ test('role-based authorization checks hierarchy: Admin vs Manager vs Employee', 
   const staff = [...DEFAULT_STAFF_MEMBERS];
 
   // Admin PIN authorizes both admin-only and manager-level tasks
-  assert.equal(verifyAdminAuthorization('123456789', staff).authorized, true);
-  assert.equal(verifyManagerOrAdminAuthorization('123456789', staff).authorized, true);
+  assert.equal(verifyAdminAuthorization('123456', staff).authorized, true);
+  assert.equal(verifyManagerOrAdminAuthorization('123456', staff).authorized, true);
 
   // Manager PIN authorizes manager tasks, but NOT admin-only tasks
-  assert.equal(verifyAdminAuthorization('567891234', staff).authorized, false);
-  assert.equal(verifyManagerOrAdminAuthorization('567891234', staff).authorized, true);
+  assert.equal(verifyAdminAuthorization('56789', staff).authorized, false);
+  assert.equal(verifyManagerOrAdminAuthorization('56789', staff).authorized, true);
 
   // Employee PIN fails both
   assert.equal(verifyAdminAuthorization('987654321', staff).authorized, false);
